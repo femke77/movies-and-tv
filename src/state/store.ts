@@ -9,6 +9,9 @@ import { useSyncExternalStore } from 'react';
 
 const CONTINUE_WATCHING_LIMIT = 250;
 const SEARCH_HISTORY_LIMIT = 20;
+// Zustand persists every set(), including loading flags changed before its
+// asynchronous IndexedDB read completes. Never write that initial empty state.
+let storageWritesEnabled = false;
 // IndexedDB storage implementation with idb-keyval
 export const idbStorage = {
   getItem: async (name: string) => {
@@ -17,6 +20,7 @@ export const idbStorage = {
   },
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   setItem: async (name: string, value: any) => {
+    if (!storageWritesEnabled) return;
     await set(name, value);
   },
   removeItem: async (name: string) => {
@@ -108,7 +112,7 @@ export const useStore = create<BingeBoxStore>()(
       // method to initialize the store and handle Suspense
       initializeStore: async () => {
         const { isLoaded, isLoading, subscribe } = get();
-      
+
         // Already loaded
         if (isLoaded) {
           return {
@@ -117,7 +121,7 @@ export const useStore = create<BingeBoxStore>()(
             continueWatching: get().continueWatching,
           };
         }
-      
+
         // Wait for loading or trigger it if we're first
         return new Promise((resolve, reject) => {
           const unsubscribe = subscribe(() => {
@@ -135,7 +139,7 @@ export const useStore = create<BingeBoxStore>()(
               }
             }
           });
-      
+
           if (!isLoading) {
             set({ isLoading: true });
             get().listeners.forEach((listener) => listener());
@@ -314,23 +318,28 @@ export const useStore = create<BingeBoxStore>()(
               : currentState.continueWatching,
         };
       },
-      onRehydrateStorage: () => (_state, error) => {
-        if (error) {
-          console.log('An error occurred during hydration', error);
-          useStore.setState({
-            isLoaded: true,
-            isLoading: false,
-            loadError: error as Error,
-          });
-        } else {
-          useStore.setState({
-            isLoaded: true,
-            isLoading: false,
-          });
-        }
+      onRehydrateStorage: () => {
+        storageWritesEnabled = false;
+        return (_state, error) => {
+          if (error) {
+            console.log('An error occurred during hydration', error);
+            useStore.setState({
+              isLoaded: false,
+              isLoading: false,
+              loadError: error as Error,
+            });
+          } else {
+            useStore.setState({
+              isLoaded: true,
+              isLoading: false,
+              loadError: null,
+            });
+            storageWritesEnabled = true;
+          }
 
-        // Always trigger listeners to ensure the UI is updated
-        useStore.getState().listeners.forEach((listener) => listener());
+          // Always trigger listeners to ensure the UI is updated
+          useStore.getState().listeners.forEach((listener) => listener());
+        };
       },
 
       migrate: async (persistedState, version) => {
@@ -378,23 +387,3 @@ export function useSuspenseStore<T>(selector: (_state: BingeBoxStore) => T): T {
   // Store is loaded, use it
   return useSyncExternalStore(store.subscribe, () => selector(store));
 }
-
-//useSyncExternalStorage needs subscribe which uses listeners to notify changes.
-
-// rationale for:
-// await new Promise((resolve) => setTimeout(resolve, 0));
-
-/*Even though the timeout is set to 0 milliseconds, this actually defers the resolution until after the current event loop iteration completes. It effectively creates a "microtask" that allows other pending operations to finish first.
-In the context of the store's initializeStore function, this is giving the persist middleware enough time to load and hydrate the store from IndexedDB before proceeding. The function is waiting for any pending asynchronous operations to complete before marking the store as loaded.
-
-This is a common pattern in JavaScript when you need to ensure that other asynchronous operations have a chance to complete before continuing with execution, especially when dealing with operations that might be scheduled but not yet executed in the event loop. -THIS IS REMOVED (it was a hacky guessing game) in favor of an actual nod that hydration has happened thanks to zustand's onRehydratedStorage fn*/
-
-/*There is a race at redeploy between persist middleware setting up a new store and the async hydrating of the store from indexedDb.
-Persist middleware doesn't wait for hydration and just sets up a new store with the default values, which are empty. Two solutions, one
-was moving state down to the bottom, which got delayed in creation/persitence maybe/probably by task queue, but a more robust solution is the merge method.
-
---In addition, added hydration flags with onRehydrateStorage should tie everything together.
-*/
-
-// try taking out useNonSuspense and just use useStore. if the page is totally reliant on data from the store and you want suspense, then useSuspense
-// otherwise useStore.

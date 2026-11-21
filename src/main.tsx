@@ -20,6 +20,7 @@ import WatchPageSkeleton from './components/loadingSkeletons/WatchPageSkeleton.t
 import TextSkeleton from './components/loadingSkeletons/TextSkeleton.tsx';
 import HistoryPageSkeleton from './components/loadingSkeletons/HistoryPageSkeleton.tsx';
 import ScrollToTop from './components/helpers/ScrollToTop.tsx';
+import StoreHydrationGate from './components/helpers/StoreHydrationGate.tsx';
 
 const MovieUpcoming = lazy(
   () => import('./pages/moviePages/MovieUpcoming.tsx'),
@@ -69,7 +70,6 @@ const router = createBrowserRouter([
   {
     path: '/',
     errorElement: <ChunkErrorHandler />,
-    // purposefully an empty div so the page ones show, but this must be here for the onRehydrateStorage/initStore to work
     element: <App />,
     children: [
       {
@@ -277,7 +277,9 @@ createRoot(document.getElementById('root')!).render(
   >
     <RegisterSWWrapper />
     <AliveScope>
-      <RouterProvider router={router} />
+      <StoreHydrationGate>
+        <RouterProvider router={router} />
+      </StoreHydrationGate>
     </AliveScope>
   </PersistQueryClientProvider>,
 );
