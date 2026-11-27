@@ -21,6 +21,9 @@ import TextSkeleton from './components/loadingSkeletons/TextSkeleton.tsx';
 import HistoryPageSkeleton from './components/loadingSkeletons/HistoryPageSkeleton.tsx';
 import ScrollToTop from './components/helpers/ScrollToTop.tsx';
 import StoreHydrationGate from './components/helpers/StoreHydrationGate.tsx';
+import { installClientErrorLogging } from './utils/clientErrorLogger.ts';
+
+installClientErrorLogging();
 
 const MovieUpcoming = lazy(
   () => import('./pages/moviePages/MovieUpcoming.tsx'),
@@ -63,8 +66,6 @@ const queryClient = new QueryClient({
 const persister = createSyncStoragePersister({
   storage: window.localStorage,
 });
-
-
 
 const router = createBrowserRouter([
   {

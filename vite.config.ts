@@ -20,7 +20,6 @@ export default defineConfig({
         terser({
           compress: {
             dead_code: true,
-            drop_console: true,
             drop_debugger: true,
           },
         }),
@@ -69,9 +68,7 @@ export default defineConfig({
           'ios/**/*',
           'windows11/**/*',
         ],
-        additionalManifestEntries: [
-          { url: '/', revision },
-        ],
+        additionalManifestEntries: [{ url: '/', revision }],
         runtimeCaching: [
           {
             // cache slide backdrops, posters, and logos with the cache=true query param added by me (not a part of tmdb api)
@@ -108,7 +105,6 @@ export default defineConfig({
               },
             },
           },
-         
         ],
         // these should be set automatically by the plugin for prompt mode:
         // skipWaiting: false,
