@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { isSmartTvBrowser } from '../../utils/helpers';
+import { reportClientError } from '../../utils/clientErrorLogger';
 
 export function RegisterSWWrapper() {
   const isTvBrowser = isSmartTvBrowser();
@@ -33,7 +34,7 @@ export function RegisterSWWrapper() {
 
         sessionStorage.removeItem(reloadFlag);
       } catch (error) {
-        console.error('Error unregistering TV service workers:', error);
+        reportClientError('storage', error, { area: 'tv-service-worker-cleanup' });
       }
     };
 

@@ -6,6 +6,7 @@ import {
 import { EmailIcon, TelegramIcon, WhatsappIcon } from 'react-share';
 import { Link } from 'lucide-react';
 import { ToastContainer, Zoom, toast } from 'react-toastify';
+import { reportClientError } from '../../utils/clientErrorLogger';
 
 const Share = ({ media_type, url }: { media_type: string; url: string }) => {
   const copyToClipboard = async (text: string) => {
@@ -14,7 +15,7 @@ const Share = ({ media_type, url }: { media_type: string; url: string }) => {
         await navigator.clipboard.writeText(text);
         toast.success('Link copied to clipboard!');
       } catch (err) {
-        console.error('Failed to copy: ', err);
+        reportClientError('window', err, { area: 'share-copy' });
         fallbackCopyToClipboard(text);
       }
     } else {
@@ -41,20 +42,24 @@ const Share = ({ media_type, url }: { media_type: string; url: string }) => {
           navigator.clipboard
             .writeText(text)
             .then(() => toast.success('Link copied to clipboard!'))
-            .catch(() => toast.error('Failed to copy link'));
+            .catch((error: unknown) => {
+              reportClientError('window', error, { area: 'share-copy-fallback' });
+              toast.error('Failed to copy link');
+            });
         } else {
           // For older browsers or non-secure contexts
           // still use execCommand but handle it gracefully for now
           document.execCommand('copy');
           toast.success('Link copied to clipboard!');
         }
-      } catch {
+      } catch (error) {
+        reportClientError('window', error, { area: 'share-copy-fallback' });
         toast.error('Failed to copy link');
       } finally {
         document.body.removeChild(textArea);
       }
     } catch (err) {
-      console.error('Fallback copy failed', err);
+      reportClientError('window', err, { area: 'share-copy-fallback' });
       toast.error('Copy failed');
     }
   };

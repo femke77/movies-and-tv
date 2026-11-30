@@ -1,4 +1,4 @@
-type ErrorKind = 'route' | 'window' | 'promise' | 'preload';
+type ErrorKind = 'route' | 'window' | 'promise' | 'preload' | 'api' | 'storage';
 
 const recentReports = new Map<string, number>();
 
@@ -15,7 +15,11 @@ function clean(value: string, limit: number): string {
     .slice(0, limit);
 }
 
-export function reportClientError(kind: ErrorKind, error: unknown): void {
+export function reportClientError(
+  kind: ErrorKind,
+  error: unknown,
+  context?: Record<string, string | number | null>,
+): void {
   const raw = error instanceof Error ? error : new Error(String(error));
   const message = clean(raw.message, 1000);
   const report = {
@@ -29,6 +33,7 @@ export function reportClientError(kind: ErrorKind, error: unknown): void {
     name: clean(raw.name, 80),
     message,
     stack: clean(raw.stack ?? '', 3000),
+    context,
   };
 
   const fingerprint = `${kind}:${report.path}:${message}`;
@@ -59,7 +64,12 @@ export function reportClientError(kind: ErrorKind, error: unknown): void {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(report),
     keepalive: true,
-  }).catch(() => undefined);
+  }).catch((error: unknown) => {
+    // Avoid recursively reporting a failed report request.
+    console.warn('[client-error-report-failed]', {
+      message: error instanceof Error ? clean(error.message, 300) : 'Unknown error',
+    });
+  });
 }
 
 export function installClientErrorLogging(): void {

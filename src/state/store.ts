@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import dayjs from 'dayjs';
 import { get, set, del } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
+import { reportClientError } from '../utils/clientErrorLogger';
 
 // for components that don't need to trigger suspense, use the useStore hook, ln 85
 // if the component needs to trigger suspense, e.g. react query is not involved - comp only uses data from the store - use the useSuspenseStore hook
@@ -322,7 +323,7 @@ export const useStore = create<BingeBoxStore>()(
         storageWritesEnabled = false;
         return (_state, error) => {
           if (error) {
-            console.log('An error occurred during hydration', error);
+            reportClientError('storage', error, { area: 'indexeddb-hydration' });
             useStore.setState({
               isLoaded: false,
               isLoading: false,
@@ -343,8 +344,9 @@ export const useStore = create<BingeBoxStore>()(
       },
 
       migrate: async (persistedState, version) => {
-        // handle migration logic here later as needed, this console log should not run
-        console.log('Migrating state:', persistedState, version);
+        // Avoid logging persisted user data; the schema version is enough to
+        // diagnose which migration path ran.
+        console.info('[state-migration]', { fromVersion: version });
 
         return persistedState as BingeBoxStore;
       },
