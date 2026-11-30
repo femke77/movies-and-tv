@@ -62,7 +62,17 @@ export function reportClientError(
   void fetch('/api/client-errors', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(report),
+    // The deployed API may still validate against the original four kinds.
+    // Keep new local categories visible in the message while sending a kind it
+    // already accepts, so reports continue to reach PM2 before the API updates.
+    body: JSON.stringify({
+      ...report,
+      kind: kind === 'api' || kind === 'storage' ? 'window' : kind,
+      message:
+        kind === 'api' || kind === 'storage'
+          ? `[${kind}] ${message}`
+          : message,
+    }),
     keepalive: true,
   }).catch((error: unknown) => {
     // Avoid recursively reporting a failed report request.
