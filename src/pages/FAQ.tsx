@@ -2,6 +2,7 @@ import { useState } from 'react';
 import BackButton from '../components/buttons/BackBtn';
 import useDocumentTitle from '../hooks/usePageTitles';
 import { isSmartTvBrowser } from '../utils/helpers';
+import SavedErrorReports from '../components/helpers/SavedErrorReports';
 
 interface FAQItemProps {
   question: string;
@@ -98,6 +99,7 @@ const FAQPage = () => {
           />
         ))}
       </div>
+      <SavedErrorReports />
     </div>
   );
 };

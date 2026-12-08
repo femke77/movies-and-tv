@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import SavedErrorReports from '../components/helpers/SavedErrorReports';
 
 const ErrorPage = ({ error }: { error?: unknown }) => {
   const detail =
@@ -22,6 +23,7 @@ const ErrorPage = ({ error }: { error?: unknown }) => {
       <Link to='/' className='text-blue-500 underline'>
         Go home
       </Link>
+      <SavedErrorReports />
     </section>
   );
 };
