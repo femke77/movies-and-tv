@@ -1,6 +1,85 @@
 type ErrorKind = 'route' | 'window' | 'promise' | 'preload' | 'api' | 'storage';
 
 const recentReports = new Map<string, number>();
+const sending = new Set<string>();
+const reportsKey = 'bingebox-error-reports';
+
+interface ClientReport {
+  id: string;
+  kind: ErrorKind;
+  message: string;
+  path: string;
+  delivered?: boolean;
+}
+
+function savedReports(): ClientReport[] {
+  const saved: unknown = JSON.parse(localStorage.getItem(reportsKey) ?? '[]');
+  return Array.isArray(saved)
+    ? saved.filter(
+        (report): report is ClientReport =>
+          report &&
+          typeof report === 'object' &&
+          typeof report.id === 'string' &&
+          typeof report.kind === 'string' &&
+          typeof report.message === 'string' &&
+          typeof report.path === 'string',
+      )
+    : [];
+}
+
+async function sendReport(report: ClientReport): Promise<void> {
+  if (report.delivered || sending.has(report.id)) return;
+  sending.add(report.id);
+  try {
+    const response = await fetch('/api/client-errors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // A login redirect must count as a failed report, even if it returns HTML.
+      redirect: 'error',
+      body: JSON.stringify({
+        ...report,
+        kind:
+          report.kind === 'api' || report.kind === 'storage'
+            ? 'window'
+            : report.kind,
+        message:
+          report.kind === 'api' || report.kind === 'storage'
+            ? `[${report.kind}] ${report.message}`.slice(0, 1000)
+            : report.message,
+      }),
+      keepalive: true,
+    });
+    if (response.status !== 204)
+      throw new Error(`Report upload returned ${response.status}`);
+    try {
+      localStorage.setItem(
+        reportsKey,
+        JSON.stringify(
+          savedReports().map((saved) =>
+            saved.id === report.id ? { ...saved, delivered: true } : saved,
+          ),
+        ),
+      );
+    } catch {
+      // A successful server report does not depend on local storage.
+    }
+  } catch (error: unknown) {
+    console.warn('[client-error-report-failed]', {
+      message:
+        error instanceof Error ? clean(error.message, 300) : 'Unknown error',
+    });
+  } finally {
+    sending.delete(report.id);
+  }
+}
+
+export function retrySavedErrorReports(): void {
+  try {
+    for (const report of savedReports()) void sendReport(report);
+  } catch {
+    // Reading saved reports must never stop the app from opening.
+  }
+}
 
 function clean(value: string, limit: number): string {
   return value
@@ -24,7 +103,7 @@ export function reportClientError(
   const message = clean(raw.message, 1000);
   const report = {
     id:
-      crypto.randomUUID?.() ??
+      globalThis.crypto?.randomUUID?.() ??
       `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     time: new Date().toISOString(),
     kind,
@@ -45,11 +124,9 @@ export function reportClientError(
   // eslint-disable-next-line no-console
   console.error('Client error report', report);
   try {
-    const saved = JSON.parse(
-      localStorage.getItem('bingebox-error-reports') ?? '[]',
-    );
+    const saved = savedReports();
     localStorage.setItem(
-      'bingebox-error-reports',
+      reportsKey,
       JSON.stringify([
         ...(Array.isArray(saved) ? saved.slice(-9) : []),
         report,
@@ -59,30 +136,13 @@ export function reportClientError(
     // Storage may be unavailable; the server report can still succeed.
   }
 
-  void fetch('/api/client-errors', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    // The deployed API may still validate against the original four kinds.
-    // Keep new local categories visible in the message while sending a kind it
-    // already accepts, so reports continue to reach PM2 before the API updates.
-    body: JSON.stringify({
-      ...report,
-      kind: kind === 'api' || kind === 'storage' ? 'window' : kind,
-      message:
-        kind === 'api' || kind === 'storage'
-          ? `[${kind}] ${message}`
-          : message,
-    }),
-    keepalive: true,
-  }).catch((error: unknown) => {
-    // Avoid recursively reporting a failed report request.
-    console.warn('[client-error-report-failed]', {
-      message: error instanceof Error ? clean(error.message, 300) : 'Unknown error',
-    });
-  });
+  void sendReport(report);
 }
 
 export function installClientErrorLogging(): void {
+  retrySavedErrorReports();
+  window.addEventListener('online', retrySavedErrorReports);
+  window.addEventListener('focus', retrySavedErrorReports);
   window.addEventListener('error', (event) => {
     if (event instanceof ErrorEvent && event.error) {
       reportClientError('window', event.error);

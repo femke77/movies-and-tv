@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useRouteError } from 'react-router';
 import ErrorPage from '../../pages/ErrorPage';
 import { reportClientError } from '../../utils/clientErrorLogger';
+import { isChunkLoadError } from '../../utils/isChunkLoadError';
+import SavedErrorReports from './SavedErrorReports';
 
 const ChunkErrorHandler = () => {
   const error = useRouteError() as Error;
@@ -9,16 +11,16 @@ const ChunkErrorHandler = () => {
 
   const errorMessage = error?.message || String(error);
 
-  // Check specifically for chunk loading errors
-  const isChunkError =
-    errorMessage.includes('Failed to fetch dynamically imported module') ||
-    errorMessage.includes('Failed to load module script') ||
-    errorMessage.includes('Importing a module script failed') ||
-    errorMessage.includes('Loading chunk') ||
-    errorMessage.includes('ChunkLoadError') ||
-    (errorMessage.includes('MIME type') &&
-      errorMessage.includes('module scripts'));
+  const isChunkError = isChunkLoadError(errorMessage);
   const reloadKey = `chunk-reload:${errorMessage}`;
+  const [alreadyReloaded] = useState(() => {
+    try {
+      return sessionStorage.getItem(reloadKey) !== null;
+    } catch {
+      // Without a persistent guard, automatic reloads could loop.
+      return true;
+    }
+  });
 
   useEffect(() => {
     reportClientError('route', error);
@@ -29,13 +31,17 @@ const ChunkErrorHandler = () => {
 
     // A stale tab can request a lazy route from the previous deployment.
     // Reload once; another failure needs a visible error instead of a loop.
-    if (sessionStorage.getItem(reloadKey)) return;
+    if (alreadyReloaded) return;
 
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
-          sessionStorage.setItem(reloadKey, '1');
+          try {
+            sessionStorage.setItem(reloadKey, '1');
+          } catch {
+            return 0;
+          }
           window.location.reload();
           return 0;
         }
@@ -44,7 +50,7 @@ const ChunkErrorHandler = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isChunkError, reloadKey]);
+  }, [isChunkError, reloadKey, alreadyReloaded]);
 
   const handleManualRefresh = () => {
     window.location.reload();
@@ -58,11 +64,14 @@ const ChunkErrorHandler = () => {
         </h2>
         <p className='mb-4 text-white'>
           A page file could not be loaded.{' '}
-          {sessionStorage.getItem(reloadKey)
+          {alreadyReloaded || countdown === 0
             ? 'Please refresh the page.'
             : `Reloading in ${countdown} seconds...`}
         </p>
-        {sessionStorage.getItem(reloadKey) && (
+        <p className='mb-4 text-white/70'>
+          If your sign-in has expired, refreshing lets you sign in again.
+        </p>
+        {alreadyReloaded && (
           <pre className='mb-4 max-w-full whitespace-pre-wrap break-words text-sm text-white/70'>
             {errorMessage}
           </pre>
@@ -73,6 +82,7 @@ const ChunkErrorHandler = () => {
         >
           Refresh Now
         </button>
+        <SavedErrorReports />
       </div>
     );
   }

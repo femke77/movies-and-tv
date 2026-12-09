@@ -25,7 +25,9 @@ function loadStore() {
   }).outputText;
   const module = { exports: {} };
   const mockRequire = (name) =>
-    name === 'idb-keyval'
+    name === '../utils/clientErrorLogger'
+      ? { reportClientError() {} }
+      : name === 'idb-keyval'
       ? {
           get: () => {
             const read = deferred();
